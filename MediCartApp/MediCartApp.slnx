@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="../MediCartApp.Tests/MediCartApp.Tests.csproj" Id="a39694fe-6057-4e0f-bf39-a1397e8fc9da" />
+  <Project Path="MediCartApp.csproj" />
+</Solution>

@@ -1,0 +1,113 @@
+﻿using System;
+using System.Collections.Generic;
+using Microsoft.Data.SqlClient;
+using MediCartApp.Entity;
+
+namespace MediCartApp.Dao
+{
+    public class CustomerService : ICustomerService
+    {
+        private readonly DatabaseContext _db;
+
+        public CustomerService(DatabaseContext db) => _db = db;
+
+        public Customer? GetCustomerById(int customerId)
+        {
+            const string sql = "SELECT CustomerID, FirstName, LastName, Email, Address FROM Customer WHERE CustomerID = @Id";
+            using var cmd = _db.CreateCommand(sql);
+            cmd.Parameters.AddWithValue("@Id", customerId);
+
+            using var reader = cmd.ExecuteReader();
+            if (reader.Read())
+            {
+                return new Customer(
+                    reader.GetInt32(0),
+                    reader.GetString(1),
+                    reader.GetString(2),
+                    reader.GetString(3),
+                    reader.IsDBNull(4) ? string.Empty : reader.GetString(4)
+                );
+            }
+            return null;
+        }
+
+        public List<Customer> GetAllCustomers()
+        {
+            var list = new List<Customer>();
+            const string sql = "SELECT CustomerID, FirstName, LastName, Email, Address FROM Customer";
+            using var cmd = _db.CreateCommand(sql);
+            using var reader = cmd.ExecuteReader();
+
+            while (reader.Read())
+            {
+                list.Add(new Customer(
+                    reader.GetInt32(0),
+                    reader.GetString(1),
+                    reader.GetString(2),
+                    reader.GetString(3),
+                    reader.IsDBNull(4) ? string.Empty : reader.GetString(4)
+                ));
+            }
+            return list;
+        }
+
+        public bool AddCustomer(Customer customerData)
+        {
+            const string sql = @"INSERT INTO Customer (FirstName, LastName, Email, Address)
+                                 VALUES (@FirstName, @LastName, @Email, @Address)";
+            using var cmd = _db.CreateCommand(sql);
+            cmd.Parameters.AddWithValue("@FirstName", customerData.FirstName);
+            cmd.Parameters.AddWithValue("@LastName", customerData.LastName);
+            cmd.Parameters.AddWithValue("@Email", customerData.Email);
+            cmd.Parameters.AddWithValue("@Address", customerData.Address);
+            return cmd.ExecuteNonQuery() > 0;
+        }
+
+        public bool UpdateCustomer(Customer customerData)
+        {
+            const string sql = @"UPDATE Customer 
+                                 SET FirstName = @FirstName, LastName = @LastName, Email = @Email, Address = @Address
+                                 WHERE CustomerID = @Id";
+            using var cmd = _db.CreateCommand(sql);
+            cmd.Parameters.AddWithValue("@Id", customerData.CustomerID);
+            cmd.Parameters.AddWithValue("@FirstName", customerData.FirstName);
+            cmd.Parameters.AddWithValue("@LastName", customerData.LastName);
+            cmd.Parameters.AddWithValue("@Email", customerData.Email);
+            cmd.Parameters.AddWithValue("@Address", customerData.Address);
+            return cmd.ExecuteNonQuery() > 0;
+        }
+
+        public bool DeleteCustomer(int customerId)
+        {
+            const string deleteRxSql = "DELETE FROM Prescription WHERE CustomerID = @Id";
+            using (var rxCmd = _db.CreateCommand(deleteRxSql))
+            {
+                rxCmd.Parameters.AddWithValue("@Id", customerId);
+                rxCmd.ExecuteNonQuery();
+            }
+
+            const string deleteOrderSql = "DELETE FROM [Order] WHERE CustomerID = @Id";
+            using (var ordCmd = _db.CreateCommand(deleteOrderSql))
+            {
+                ordCmd.Parameters.AddWithValue("@Id", customerId);
+                ordCmd.ExecuteNonQuery();
+            }
+
+            const string sql = "DELETE FROM Customer WHERE CustomerID = @Id";
+            using var cmd = _db.CreateCommand(sql);
+            cmd.Parameters.AddWithValue("@Id", customerId);
+            return cmd.ExecuteNonQuery() > 0;
+        }
+
+        public bool UploadPrescription(int customerId, Prescription prescription)
+        {
+            const string sql = @"INSERT INTO Prescription (CustomerID, DocumentPath, Status)
+                                 VALUES (@CustId, @Path, @Status)";
+            using var cmd = _db.CreateCommand(sql);
+            cmd.Parameters.AddWithValue("@CustId", customerId);
+            cmd.Parameters.AddWithValue("@Path", prescription.DocumentPath);
+            cmd.Parameters.AddWithValue("@Status", "Pending");
+            return cmd.ExecuteNonQuery() > 0;
+        }
+    }
+}
