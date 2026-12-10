@@ -13,12 +13,15 @@ namespace MediCartApp.Util
                 .AddJsonFile("appsettings.json", optional: false, reloadOnChange: true)
                 .Build();
 
-            string host = config["DatabaseConfig:HostName"] ?? "LAPTOP-1F3GHP9S";
-            string port = config["DatabaseConfig:Port"] ?? "";
-            string dbName = config["DatabaseConfig:DatabaseName"] ?? "MediCartDB";
-            string user = config["DatabaseConfig:Username"] ?? "";
-            string pass = config["DatabaseConfig:Password"] ?? "";
-            bool trusted = bool.TryParse(config["DatabaseConfig:TrustedConnection"], out bool t) ? t : true;
+            string host = config["DatabaseConfig:HostName"] ?? string.Empty;
+            string port = config["DatabaseConfig:Port"] ?? string.Empty;
+            string dbName = config["DatabaseConfig:DatabaseName"] ?? string.Empty;
+            string user = config["DatabaseConfig:Username"] ?? string.Empty;
+            string pass = config["DatabaseConfig:Password"] ?? string.Empty;
+            bool trusted = bool.TryParse(config["DatabaseConfig:TrustedConnection"], out bool t) && t;
+
+            if (string.IsNullOrWhiteSpace(host) || string.IsNullOrWhiteSpace(dbName))
+                throw new InvalidOperationException("DatabaseConfig:HostName and DatabaseConfig:DatabaseName must be configured.");
 
             string server = string.IsNullOrWhiteSpace(port) ? host : $"{host},{port}";
 

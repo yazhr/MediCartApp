@@ -35,18 +35,30 @@ namespace MediCartApp.Dao
 
         public bool AddStock(Stock stockData)
         {
-            const string sql = @"INSERT INTO Stock (StockID, MedicineID, WarehouseID, QuantityAvailable)
-                                 VALUES (@Id, @MedId, @WhId, @Qty)";
+            ArgumentNullException.ThrowIfNull(stockData);
+            if (stockData.MedicineID <= 0 || stockData.WarehouseID <= 0 || stockData.QuantityAvailable < 0)
+                throw new ArgumentOutOfRangeException(nameof(stockData), "Medicine, warehouse, and non-negative quantity are required.");
+
+            const string sql = @"INSERT INTO Stock (MedicineID, WarehouseID, QuantityAvailable)
+                                 OUTPUT INSERTED.StockID
+                                 VALUES (@MedId, @WhId, @Qty)";
             using var cmd = _db.CreateCommand(sql);
-            cmd.Parameters.AddWithValue("@Id", stockData.StockID);
             cmd.Parameters.AddWithValue("@MedId", stockData.MedicineID);
             cmd.Parameters.AddWithValue("@WhId", stockData.WarehouseID);
             cmd.Parameters.AddWithValue("@Qty", stockData.QuantityAvailable);
-            return cmd.ExecuteNonQuery() > 0;
+            object? result = cmd.ExecuteScalar();
+            if (result == null || result == DBNull.Value)
+                return false;
+            stockData.StockID = Convert.ToInt32(result);
+            return true;
         }
 
         public bool UpdateStock(Stock stockData)
         {
+            ArgumentNullException.ThrowIfNull(stockData);
+            if (stockData.StockID <= 0 || stockData.MedicineID <= 0 || stockData.WarehouseID <= 0 || stockData.QuantityAvailable < 0)
+                throw new ArgumentOutOfRangeException(nameof(stockData), "Stock, medicine, and warehouse IDs must be positive and quantity non-negative.");
+
             const string sql = @"UPDATE Stock
                                  SET MedicineID = @MedId, WarehouseID = @WhId, QuantityAvailable = @Qty
                                  WHERE StockID = @Id";

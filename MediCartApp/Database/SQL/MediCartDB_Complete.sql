@@ -47,6 +47,12 @@ BEGIN
 END
 GO
 
+IF OBJECT_ID(N'dbo.Warehous') IS NULL AND OBJECT_ID(N'dbo.Warehouse', N'U') IS NOT NULL
+BEGIN
+    EXEC(N'CREATE VIEW dbo.Warehous AS SELECT WarehouseID, WarehouseName, City FROM dbo.Warehouse;');
+END
+GO
+
 -- 2.3 Create Medicine table
 
 IF OBJECT_ID(N'dbo.Medicine', N'U') IS NULL
@@ -130,6 +136,20 @@ BEGIN
         CONSTRAINT FK_Order_Prescription
             FOREIGN KEY (PrescriptionID)
             REFERENCES dbo.Prescription(PrescriptionID)
+    );
+END
+GO
+
+IF OBJECT_ID(N'dbo.OrderItem', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.OrderItem
+    (
+        OrderItemID INT IDENTITY(1,1) PRIMARY KEY,
+        OrderID INT NOT NULL,
+        MedicineID INT NOT NULL,
+        Quantity INT NOT NULL CONSTRAINT CK_OrderItem_Quantity CHECK (Quantity > 0),
+        CONSTRAINT FK_OrderItem_Order FOREIGN KEY (OrderID) REFERENCES dbo.[Order](OrderID),
+        CONSTRAINT FK_OrderItem_Medicine FOREIGN KEY (MedicineID) REFERENCES dbo.Medicine(MedicineID)
     );
 END
 GO
@@ -234,16 +254,16 @@ BEGIN
     INSERT INTO dbo.Prescription
         (CustomerID, DocumentPath, VerifiedBy, VerifiedOn, Status)
     VALUES
-    (1, N'Documents/Prescription1.pdf', 101, '2026-01-10', N'Verified'),
-    (2, N'Documents/Prescription2.pdf', 102, '2026-01-11', N'Verified'),
+    (1, N'Documents/Prescription1.pdf', 101, '2026-01-10', N'Approved'),
+    (2, N'Documents/Prescription2.pdf', 102, '2026-01-11', N'Approved'),
     (3, N'Documents/Prescription3.pdf', 103, '2026-01-12', N'Pending'),
-    (4, N'Documents/Prescription4.pdf', 104, '2026-01-13', N'Verified'),
+    (4, N'Documents/Prescription4.pdf', 104, '2026-01-13', N'Approved'),
     (5, N'Documents/Prescription5.pdf', 105, '2026-01-14', N'Pending'),
-    (6, N'Documents/Prescription6.pdf', 106, '2026-01-15', N'Verified'),
+    (6, N'Documents/Prescription6.pdf', 106, '2026-01-15', N'Approved'),
     (7, N'Documents/Prescription7.pdf', 107, '2026-01-16', N'Pending'),
-    (8, N'Documents/Prescription8.pdf', 108, '2026-01-17', N'Verified'),
+    (8, N'Documents/Prescription8.pdf', 108, '2026-01-17', N'Approved'),
     (9, N'Documents/Prescription9.pdf', 109, '2026-01-18', N'Pending'),
-    (10, N'Documents/Prescription10.pdf', 110, '2026-01-19', N'Verified');
+    (10, N'Documents/Prescription10.pdf', 110, '2026-01-19', N'Approved');
 END
 GO
 
@@ -264,6 +284,35 @@ BEGIN
     (8, '2026-02-08', 8, N'Shipped', 390.00),
     (9, '2026-02-09', 9, N'Placed', 125.00),
     (10, '2026-02-10', 10, N'Delivered', 600.00);
+END
+GO
+
+IF NOT EXISTS (SELECT 1 FROM dbo.OrderItem)
+BEGIN
+    ;WITH SampleItems AS
+    (
+        SELECT *
+        FROM (VALUES
+            (1, 1, 2), (2, 2, 1), (3, 3, 3), (4, 4, 1), (5, 5, 2),
+            (6, 6, 1), (7, 7, 4), (8, 8, 1), (9, 9, 2), (10, 10, 1)
+        ) AS sample(CustomerID, MedicineID, Quantity)
+    )
+    INSERT INTO dbo.OrderItem (OrderID, MedicineID, Quantity)
+    SELECT orders.OrderID, samples.MedicineID, samples.Quantity
+    FROM SampleItems AS samples
+    CROSS APPLY
+    (
+        SELECT TOP (1) OrderID
+        FROM dbo.[Order]
+        WHERE CustomerID = samples.CustomerID
+        ORDER BY OrderID
+    ) AS orders
+    WHERE EXISTS
+    (
+        SELECT 1
+        FROM dbo.Medicine
+        WHERE MedicineID = samples.MedicineID
+    );
 END
 GO
 

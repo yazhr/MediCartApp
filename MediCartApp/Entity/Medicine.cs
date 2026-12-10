@@ -13,6 +13,7 @@ namespace MediCartApp.Entity
         private decimal _price;
         private DateOnly _expiryDate;
         private int _warehouseID;
+        private bool _requiresPrescription;
 
         // Public properties exposing the private fields safely
         public int MedicineID
@@ -57,6 +58,12 @@ namespace MediCartApp.Entity
             set => _warehouseID = value;
         }
 
+        public bool RequiresPrescription
+        {
+            get => _requiresPrescription;
+            set => _requiresPrescription = value;
+        }
+
         // Helper property returning the price wrapped in our immutable Money value object
         public Money UnitPrice => new Money(_price);
 
@@ -87,8 +94,11 @@ namespace MediCartApp.Entity
         // Domain method: returns true if the medicine is not yet expired, but will expire within 'days'
         public bool IsNearExpiry(int days)
         {
-            DateOnly today = DateOnly.FromDateTime(DateTime.Today);
-            return !IsExpired() && ExpiryDate <= today.AddDays(days);
+            if (days < 0)
+                return false;
+
+            int daysUntilExpiry = ExpiryDate.DayNumber - DateOnly.FromDateTime(DateTime.Today).DayNumber;
+            return daysUntilExpiry >= 0 && daysUntilExpiry <= days;
         }
 
         // Abstract method: each child class MUST implement its own AddToCart() rules (Polymorphism)

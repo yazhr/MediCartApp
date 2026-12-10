@@ -79,24 +79,45 @@ namespace MediCartApp.Dao
 
         public bool DeleteCustomer(int customerId)
         {
-            const string deleteRxSql = "DELETE FROM Prescription WHERE CustomerID = @Id";
-            using (var rxCmd = _db.CreateCommand(deleteRxSql))
-            {
-                rxCmd.Parameters.AddWithValue("@Id", customerId);
-                rxCmd.ExecuteNonQuery();
-            }
+            if (customerId <= 0)
+                throw new ArgumentOutOfRangeException(nameof(customerId), "Customer ID must be positive.");
 
-            const string deleteOrderSql = "DELETE FROM [Order] WHERE CustomerID = @Id";
-            using (var ordCmd = _db.CreateCommand(deleteOrderSql))
+            using var transaction = _db.BeginTransaction();
+            try
             {
-                ordCmd.Parameters.AddWithValue("@Id", customerId);
-                ordCmd.ExecuteNonQuery();
-            }
+                const string deleteOrderItemsSql = "DELETE FROM OrderItem WHERE OrderID IN (SELECT OrderID FROM [Order] WHERE CustomerID = @Id)";
+                using (var orderItemCmd = _db.CreateCommand(deleteOrderItemsSql, transaction))
+                {
+                    orderItemCmd.Parameters.AddWithValue("@Id", customerId);
+                    orderItemCmd.ExecuteNonQuery();
+                }
 
-            const string sql = "DELETE FROM Customer WHERE CustomerID = @Id";
-            using var cmd = _db.CreateCommand(sql);
-            cmd.Parameters.AddWithValue("@Id", customerId);
-            return cmd.ExecuteNonQuery() > 0;
+                const string deleteOrdersSql = "DELETE FROM [Order] WHERE CustomerID = @Id";
+                using (var orderCmd = _db.CreateCommand(deleteOrdersSql, transaction))
+                {
+                    orderCmd.Parameters.AddWithValue("@Id", customerId);
+                    orderCmd.ExecuteNonQuery();
+                }
+
+                const string deletePrescriptionsSql = "DELETE FROM Prescription WHERE CustomerID = @Id";
+                using (var prescriptionCmd = _db.CreateCommand(deletePrescriptionsSql, transaction))
+                {
+                    prescriptionCmd.Parameters.AddWithValue("@Id", customerId);
+                    prescriptionCmd.ExecuteNonQuery();
+                }
+
+                const string deleteCustomerSql = "DELETE FROM Customer WHERE CustomerID = @Id";
+                using var customerCmd = _db.CreateCommand(deleteCustomerSql, transaction);
+                customerCmd.Parameters.AddWithValue("@Id", customerId);
+                bool deleted = customerCmd.ExecuteNonQuery() > 0;
+                transaction.Commit();
+                return deleted;
+            }
+            catch
+            {
+                transaction.Rollback();
+                throw;
+            }
         }
 
         public bool UploadPrescription(int customerId, Prescription prescription)

@@ -26,7 +26,12 @@ namespace MediCartApp.Entity
         {
             // If _totalAmount wasn't manually set, automatically sum the prices of all items
             get => _totalAmount > 0 ? _totalAmount : _items.Sum(i => i.Price);
-            set => _totalAmount = value;
+            set
+            {
+                if (value < 0)
+                    throw new ArgumentOutOfRangeException(nameof(value), "Order total cannot be negative.");
+                _totalAmount = value;
+            }
         }
 
         public Order() { }
@@ -50,6 +55,9 @@ namespace MediCartApp.Entity
         // Domain method: validates all items and enforces the prescription hold rule before shipping
         public void Checkout()
         {
+            if (_items.Count == 0)
+                throw new InvalidOperationException("An order must contain at least one item before checkout.");
+
             foreach (var item in _items)
             {
                 // Rule 1: Expired medicines can never be shipped
@@ -59,7 +67,9 @@ namespace MediCartApp.Entity
                 // Rule 2: If ANY item is a PrescriptionMedicine, an Approved prescription is mandatory
                 if (item is PrescriptionMedicine)
                 {
-                    if (_prescription == null || !_prescription.Status.Equals("Approved", StringComparison.OrdinalIgnoreCase))
+                    if (_prescription == null ||
+                        !string.Equals(_prescription.Status, "Approved", StringComparison.OrdinalIgnoreCase) ||
+                        _prescription.Customer?.CustomerID != _customer?.CustomerID)
                     {
                         HoldForVerification(); // Automatically switch status to "On Hold"
                         throw new PrescriptionRequiredException(

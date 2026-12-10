@@ -28,6 +28,10 @@ namespace MediCartApp.Entity
         // Domain method: deducts stock for an order if enough units exist; throws exception otherwise
         public void ReserveStock(Medicine m, int qty)
         {
+            ArgumentNullException.ThrowIfNull(m);
+            if (qty <= 0)
+                throw new ArgumentOutOfRangeException(nameof(qty), "Quantity must be positive.");
+
             // Find the stock entry matching the given MedicineID
             var stockItem = _stock.FirstOrDefault(s => s.MedicineID == m.MedicineID);
             int available = stockItem?.QuantityAvailable ?? 0;
@@ -45,6 +49,10 @@ namespace MediCartApp.Entity
         // Domain method: adds/restores stock back into the warehouse
         public void ReleaseStock(Medicine m, int qty)
         {
+            ArgumentNullException.ThrowIfNull(m);
+            if (qty <= 0)
+                throw new ArgumentOutOfRangeException(nameof(qty), "Quantity must be positive.");
+
             var stockItem = _stock.FirstOrDefault(s => s.MedicineID == m.MedicineID);
             if (stockItem != null)
             {

@@ -34,9 +34,12 @@ namespace MediCartApp.Entity
         // Domain method: approves a pending prescription; throws an exception if already verified
         public void Approve(int pharmacistId = 101)
         {
+            if (pharmacistId <= 0)
+                throw new ArgumentOutOfRangeException(nameof(pharmacistId), "Pharmacist ID must be positive.");
+
             // Business rule: a prescription cannot be approved twice (or approved after rejection)
-            if (_status.Equals("Approved", StringComparison.OrdinalIgnoreCase) ||
-                _status.Equals("Rejected", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(_status, "Approved", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(_status, "Rejected", StringComparison.OrdinalIgnoreCase))
             {
                 throw new PrescriptionAlreadyVerifiedException(
                     $"Prescription #{_prescriptionID} is already '{_status}' and cannot be approved twice.");
@@ -50,8 +53,11 @@ namespace MediCartApp.Entity
         // Domain method: rejects a pending prescription; throws an exception if already verified
         public void Reject(int pharmacistId = 101)
         {
-            if (_status.Equals("Approved", StringComparison.OrdinalIgnoreCase) ||
-                _status.Equals("Rejected", StringComparison.OrdinalIgnoreCase))
+            if (pharmacistId <= 0)
+                throw new ArgumentOutOfRangeException(nameof(pharmacistId), "Pharmacist ID must be positive.");
+
+            if (string.Equals(_status, "Approved", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(_status, "Rejected", StringComparison.OrdinalIgnoreCase))
             {
                 throw new PrescriptionAlreadyVerifiedException(
                     $"Prescription #{_prescriptionID} is already '{_status}' and cannot be modified.");

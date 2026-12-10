@@ -15,11 +15,12 @@ namespace MediCartApp.Entity
             set => _attachedPrescription = value;
         }
 
-        public PrescriptionMedicine() : base() { }
+        public PrescriptionMedicine() : base() => RequiresPrescription = true;
 
         public PrescriptionMedicine(int medicineId, string name, decimal price, DateOnly expiryDate, int warehouseId = 0, Prescription? prescription = null)
             : base(medicineId, name, price, expiryDate, warehouseId)
         {
+            RequiresPrescription = true;
             _attachedPrescription = prescription;
         }
 
@@ -29,7 +30,7 @@ namespace MediCartApp.Entity
             if (prescription == null)
                 return false;
 
-            if (prescription.Status.Equals("Approved", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(prescription.Status, "Approved", StringComparison.OrdinalIgnoreCase))
             {
                 _attachedPrescription = prescription;
                 return true;
@@ -44,7 +45,7 @@ namespace MediCartApp.Entity
             if (IsExpired())
                 throw new ExpiredMedicineException($"Cannot add expired prescription medicine '{Name}' (Expired on {ExpiryDate}).");
 
-            if (_attachedPrescription == null || !_attachedPrescription.Status.Equals("Approved", StringComparison.OrdinalIgnoreCase))
+            if (_attachedPrescription == null || !string.Equals(_attachedPrescription.Status, "Approved", StringComparison.OrdinalIgnoreCase))
                 throw new PrescriptionRequiredException($"Cannot add '{Name}' to cart without an approved prescription.");
 
             return $"[Rx] '{Name}' ({UnitPrice}) added to cart with approved Prescription #{_attachedPrescription.PrescriptionID}.";

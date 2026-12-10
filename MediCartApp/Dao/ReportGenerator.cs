@@ -40,8 +40,8 @@ namespace MediCartApp.Dao
                 return new List<(string MedicineName, int TotalQuantity)>();
 
             return items
-                .GroupBy(m => m.Name)
-                .Select(group => (MedicineName: group.Key, TotalQuantity: group.Count()))
+                .GroupBy(m => m.MedicineID)
+                .Select(group => (MedicineName: group.First().Name, TotalQuantity: group.Count()))
                 .OrderByDescending(x => x.TotalQuantity)
                 .Take(topN)
                 .ToList();
@@ -54,7 +54,7 @@ namespace MediCartApp.Dao
                 return new List<Prescription>();
 
             return prescriptions
-                .Where(p => p.Status.Equals("Pending", StringComparison.OrdinalIgnoreCase))
+                .Where(p => string.Equals(p.Status, "Pending", StringComparison.OrdinalIgnoreCase))
                 .OrderBy(p => p.PrescriptionID)
                 .ToList();
         }
@@ -83,6 +83,9 @@ namespace MediCartApp.Dao
         {
             if (orders == null || orders.Count == 0)
                 return new List<(Customer Customer, int OrderCount)>();
+
+            if (minOrders < 0)
+                throw new ArgumentOutOfRangeException(nameof(minOrders), "Minimum order count cannot be negative.");
 
             return orders
                 .Where(o => o.Customer != null)

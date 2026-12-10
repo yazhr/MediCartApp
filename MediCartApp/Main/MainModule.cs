@@ -35,9 +35,9 @@ namespace MediCartApp.Main
                 Console.WriteLine("1. Manage Customers (Add / View / Update / Delete)");
                 Console.WriteLine("2. Manage Medicines (Add / View / Update / Delete)");
                 Console.WriteLine("3. Manage Warehouses & Stock (Reserve / Release / Restock)");
-                Console.WriteLine("4. Upload Prescription");
+                Console.WriteLine("4. Manage Prescriptions");
                 Console.WriteLine("5. Pharmacist: Verify Pending Prescriptions");
-                Console.WriteLine("6. Create Order & Add Medicines");
+                Console.WriteLine("6. Manage Orders");
                 Console.WriteLine("7. Checkout Order");
                 Console.WriteLine("8. View Reports (Low Stock / Near Expiry / Top Selling / Revenue)");
                 Console.WriteLine("9. Run Concurrency Operations Demo");
@@ -45,6 +45,12 @@ namespace MediCartApp.Main
                 Console.Write("Select an option (0-9): ");
 
                 string? choice = Console.ReadLine();
+                if (choice == null)
+                {
+                    exit = true;
+                    DBConnection.CloseConnection();
+                    continue;
+                }
 
                 try
                 {
@@ -60,13 +66,13 @@ namespace MediCartApp.Main
                             HandleWarehouseAndStockMenu(warehousService, stockService, medicineService);
                             break;
                         case "4":
-                            HandleUploadPrescription(customerService);
+                            HandlePrescriptionsMenu(customerService, prescriptionService);
                             break;
                         case "5":
                             HandleVerifyPrescription(prescriptionService);
                             break;
                         case "6":
-                            HandleCreateOrderAndAddItems(customerService, medicineService, orderService);
+                            HandleOrdersMenu(customerService, medicineService, prescriptionService, orderService);
                             break;
                         case "7":
                             HandleCheckoutOrder(orderService);
@@ -235,42 +241,126 @@ namespace MediCartApp.Main
         private static void HandleWarehouseAndStockMenu(IWarehousService warehousService, IStockService stockService, IMedicineService medicineService)
         {
             Console.WriteLine("\n--- Warehouses & Stock ---");
-            Console.WriteLine("1. View Warehouses | 2. View All Stock | 3. Reserve Stock | 4. Release Stock | 5. Restock Warehouse");
+            Console.WriteLine("1. List Warehouses | 2. Get Warehouse | 3. Add Warehouse | 4. Update Warehouse | 5. Delete Warehouse");
+            Console.WriteLine("6. List Stock | 7. Get Stock | 8. Add Stock | 9. Update Stock | 10. Delete Stock");
+            Console.WriteLine("11. Reserve | 12. Release | 13. Restock");
             Console.Write("Choice: ");
-            string? sub = Console.ReadLine();
 
-            switch (sub)
+            switch (Console.ReadLine())
             {
                 case "1":
-                    foreach (var w in warehousService.GetAllWarehouses())
-                        Console.WriteLine($"Warehouse #{w.WarehouseID}");
+                    foreach (var warehouse in warehousService.GetAllWarehouses())
+                        Console.WriteLine($"#{warehouse.WarehouseID}: {warehouse.WarehouseName}, {warehouse.City}");
                     break;
                 case "2":
-                    foreach (var s in stockService.GetAllStocks())
-                        Console.WriteLine($"Stock #{s.StockID} | MedicineID: {s.MedicineID} | WarehouseID: {s.WarehouseID} | Available: {s.QuantityAvailable}");
+                    var foundWarehouse = warehousService.GetWarehousById(ReadInt("Warehouse ID: "));
+                    Console.WriteLine(foundWarehouse == null ? "Warehouse not found." : $"#{foundWarehouse.WarehouseID}: {foundWarehouse.WarehouseName}, {foundWarehouse.City}");
                     break;
                 case "3":
-                    int rWh = ReadInt("Warehouse ID: ");
-                    int rMedId = ReadInt("Medicine ID: ");
-                    int rQty = ReadInt("Quantity to Reserve: ");
-                    var rMed = medicineService.GetMedicineById(rMedId) ?? throw new InvalidMedicineDataException("Medicine not found.");
-                    warehousService.ReserveStock(rWh, rMed, rQty);
-                    Console.WriteLine($"Reserved {rQty} units of {rMed.Name} in Warehouse #{rWh}.");
+                    var newWarehouse = new Warehouse(0, ReadString("Warehouse name: "), ReadString("City: "));
+                    Console.WriteLine(warehousService.AddWarehous(newWarehouse) ? "Warehouse added." : "Warehouse was not added.");
                     break;
                 case "4":
-                    int relWh = ReadInt("Warehouse ID: ");
-                    int relMedId = ReadInt("Medicine ID: ");
-                    int relQty = ReadInt("Quantity to Release: ");
-                    var relMed = medicineService.GetMedicineById(relMedId) ?? throw new InvalidMedicineDataException("Medicine not found.");
-                    warehousService.ReleaseStock(relWh, relMed, relQty);
-                    Console.WriteLine($"Released {relQty} units of {relMed.Name} back to Warehouse #{relWh}.");
+                    var updatedWarehouse = new Warehouse(ReadInt("Warehouse ID: "), ReadString("Warehouse name: "), ReadString("City: "));
+                    Console.WriteLine(warehousService.UpdateWarehous(updatedWarehouse) ? "Warehouse updated." : "Warehouse not found.");
                     break;
                 case "5":
-                    int stWh = ReadInt("Warehouse ID: ");
-                    int stMedId = ReadInt("Medicine ID: ");
-                    int stQty = ReadInt("Quantity to Restock: ");
-                    warehousService.Restock(stWh, stMedId, stQty);
-                    Console.WriteLine($"Restocked {stQty} units in Warehouse #{stWh}.");
+                    Console.WriteLine(warehousService.DeleteWarehous(ReadInt("Warehouse ID: ")) ? "Warehouse deleted." : "Warehouse not found.");
+                    break;
+                case "6":
+                    foreach (var stock in stockService.GetAllStocks())
+                        Console.WriteLine($"Stock #{stock.StockID} | MedicineID: {stock.MedicineID} | WarehouseID: {stock.WarehouseID} | Available: {stock.QuantityAvailable}");
+                    break;
+                case "7":
+                    var foundStock = stockService.GetStockById(ReadInt("Stock ID: "));
+                    Console.WriteLine(foundStock == null ? "Stock record not found." : $"#{foundStock.StockID}: medicine {foundStock.MedicineID}, warehouse {foundStock.WarehouseID}, quantity {foundStock.QuantityAvailable}");
+                    break;
+                case "8":
+                    var newStock = new Stock(0, ReadInt("Medicine ID: "), ReadInt("Warehouse ID: "), ReadInt("Quantity: "));
+                    Console.WriteLine(stockService.AddStock(newStock) ? $"Stock added as #{newStock.StockID}." : "Stock was not added.");
+                    break;
+                case "9":
+                    var updatedStock = new Stock(ReadInt("Stock ID: "), ReadInt("Medicine ID: "), ReadInt("Warehouse ID: "), ReadInt("Quantity: "));
+                    Console.WriteLine(stockService.UpdateStock(updatedStock) ? "Stock updated." : "Stock record not found.");
+                    break;
+                case "10":
+                    Console.WriteLine(stockService.DeleteStock(ReadInt("Stock ID: ")) ? "Stock deleted." : "Stock record not found.");
+                    break;
+                case "11":
+                    int reserveWarehouseId = ReadInt("Warehouse ID: ");
+                    int reserveMedicineId = ReadInt("Medicine ID: ");
+                    int reserveQuantity = ReadInt("Quantity to reserve: ");
+                    var reserveMedicine = medicineService.GetMedicineById(reserveMedicineId) ?? throw new InvalidMedicineDataException("Medicine not found.");
+                    warehousService.ReserveStock(reserveWarehouseId, reserveMedicine, reserveQuantity);
+                    Console.WriteLine($"Reserved {reserveQuantity} units of {reserveMedicine.Name}.");
+                    break;
+                case "12":
+                    int releaseWarehouseId = ReadInt("Warehouse ID: ");
+                    int releaseMedicineId = ReadInt("Medicine ID: ");
+                    int releaseQuantity = ReadInt("Quantity to release: ");
+                    var releaseMedicine = medicineService.GetMedicineById(releaseMedicineId) ?? throw new InvalidMedicineDataException("Medicine not found.");
+                    warehousService.ReleaseStock(releaseWarehouseId, releaseMedicine, releaseQuantity);
+                    Console.WriteLine($"Released {releaseQuantity} units of {releaseMedicine.Name}.");
+                    break;
+                case "13":
+                    int restockWarehouseId = ReadInt("Warehouse ID: ");
+                    int restockMedicineId = ReadInt("Medicine ID: ");
+                    int restockQuantity = ReadInt("Quantity to restock: ");
+                    warehousService.Restock(restockWarehouseId, restockMedicineId, restockQuantity);
+                    Console.WriteLine($"Restocked {restockQuantity} units in warehouse #{restockWarehouseId}.");
+                    break;
+                default:
+                    Console.WriteLine("Invalid warehouse/stock menu selection.");
+                    break;
+            }
+        }
+
+        private static void HandlePrescriptionsMenu(ICustomerService customerService, IPrescriptionService prescriptionService)
+        {
+            Console.WriteLine("\n--- Prescription Management ---");
+            Console.WriteLine("1. Upload | 2. List | 3. Get by ID | 4. Add | 5. Update document | 6. Delete");
+            Console.Write("Choice: ");
+            switch (Console.ReadLine())
+            {
+                case "1":
+                    HandleUploadPrescription(customerService);
+                    break;
+                case "2":
+                    foreach (var listedPrescription in prescriptionService.GetAllPrescriptions())
+                        Console.WriteLine($"Rx #{listedPrescription.PrescriptionID} | Customer #{listedPrescription.Customer?.CustomerID} | {listedPrescription.Status} | {listedPrescription.DocumentPath}");
+                    break;
+                case "3":
+                    var found = prescriptionService.GetPrescriptionById(ReadInt("Prescription ID: "));
+                    Console.WriteLine(found == null ? "Prescription not found." : $"Rx #{found.PrescriptionID} | Customer #{found.Customer?.CustomerID} | {found.Status} | {found.DocumentPath}");
+                    break;
+                case "4":
+                    int customerId = ReadInt("Customer ID: ");
+                    var customer = customerService.GetCustomerById(customerId);
+                    if (customer == null)
+                    {
+                        Console.WriteLine("Customer not found.");
+                        break;
+                    }
+                    string path = ReadString("Document path: ");
+                    var prescription = new Prescription(0, customer, path);
+                    Console.WriteLine(prescriptionService.AddPrescription(prescription) ? $"Prescription #{prescription.PrescriptionID} added as Pending." : "Prescription was not added.");
+                    break;
+                case "5":
+                    int updateId = ReadInt("Prescription ID: ");
+                    var toUpdate = prescriptionService.GetPrescriptionById(updateId);
+                    if (toUpdate == null)
+                    {
+                        Console.WriteLine("Prescription not found.");
+                        break;
+                    }
+                    toUpdate.DocumentPath = ReadString("New document path: ");
+                    Console.WriteLine(prescriptionService.UpdatePrescription(toUpdate) ? "Prescription updated." : "Prescription update failed.");
+                    break;
+                case "6":
+                    Console.WriteLine(prescriptionService.DeletePrescription(ReadInt("Prescription ID: ")) ? "Prescription deleted." : "Prescription not found.");
+                    break;
+                default:
+                    Console.WriteLine("Invalid prescription menu selection.");
                     break;
             }
         }
@@ -297,7 +387,7 @@ namespace MediCartApp.Main
         {
             Console.WriteLine("\n--- Pharmacist: Verify Pending Prescriptions ---");
             var pending = prescriptionService.GetAllPrescriptions()
-                .Where(p => p.Status.Equals("Pending", StringComparison.OrdinalIgnoreCase))
+                .Where(p => string.Equals(p.Status, "Pending", StringComparison.OrdinalIgnoreCase))
                 .ToList();
 
             if (pending.Count == 0)
@@ -318,9 +408,66 @@ namespace MediCartApp.Main
             Console.WriteLine($"Prescription #{verified.PrescriptionID} updated to '{verified.Status}' by Pharmacist #{pharmacistId}.");
         }
 
+        private static void HandleOrdersMenu(
+            ICustomerService customerService,
+            IMedicineService medicineService,
+            IPrescriptionService prescriptionService,
+            IOrderService orderService)
+        {
+            Console.WriteLine("\n--- Order Management ---");
+            Console.WriteLine("1. Create order | 2. List orders | 3. Get order | 4. Attach/update prescription | 5. Delete order");
+            Console.Write("Choice: ");
+            switch (Console.ReadLine())
+            {
+                case "1":
+                    HandleCreateOrderAndAddItems(customerService, medicineService, prescriptionService, orderService);
+                    break;
+                case "2":
+                    foreach (var order in orderService.GetAllOrders())
+                        Console.WriteLine($"Order #{order.OrderID} | Customer #{order.Customer?.CustomerID} | {order.Status} | {order.TotalAmount:C}");
+                    break;
+                case "3":
+                    var found = orderService.GetOrderById(ReadInt("Order ID: "));
+                    Console.WriteLine(found == null ? "Order not found." : $"Order #{found.OrderID} | {found.Status} | {found.Items.Count} items | {found.TotalAmount:C}");
+                    break;
+                case "4":
+                    int orderId = ReadInt("Order ID: ");
+                    var orderToUpdate = orderService.GetOrderById(orderId);
+                    if (orderToUpdate == null)
+                    {
+                        Console.WriteLine("Order not found.");
+                        break;
+                    }
+                    int prescriptionId = ReadInt("Prescription ID (0 to detach): ");
+                    if (prescriptionId == 0)
+                    {
+                        orderToUpdate.Prescription = null;
+                    }
+                    else
+                    {
+                        var prescription = prescriptionService.GetPrescriptionById(prescriptionId);
+                        if (prescription == null || prescription.Customer?.CustomerID != orderToUpdate.Customer?.CustomerID)
+                        {
+                            Console.WriteLine("Prescription not found for this order's customer.");
+                            break;
+                        }
+                        orderToUpdate.Prescription = prescription;
+                    }
+                    Console.WriteLine(orderService.UpdateOrder(orderToUpdate) ? "Order updated." : "Order update failed.");
+                    break;
+                case "5":
+                    Console.WriteLine(orderService.DeleteOrder(ReadInt("Order ID: ")) ? "Order deleted." : "Order not found.");
+                    break;
+                default:
+                    Console.WriteLine("Invalid order menu selection.");
+                    break;
+            }
+        }
+
         private static void HandleCreateOrderAndAddItems(
             ICustomerService customerService,
             IMedicineService medicineService,
+            IPrescriptionService prescriptionService,
             IOrderService orderService)
         {
             Console.WriteLine("\n--- Create Order & Add Medicines ---");
@@ -333,11 +480,27 @@ namespace MediCartApp.Main
             }
 
             var order = new Order(0, customer);
+            int prescriptionId = ReadInt("Approved prescription ID for this order (0 if none): ");
+            if (prescriptionId > 0)
+            {
+                var prescription = prescriptionService.GetPrescriptionById(prescriptionId);
+                if (prescription == null || prescription.Customer?.CustomerID != customer.CustomerID)
+                {
+                    Console.WriteLine("Prescription not found for this customer; order creation cancelled.");
+                    return;
+                }
+                order.Prescription = prescription;
+            }
 
             while (true)
             {
                 int medId = ReadInt("Enter Medicine ID to add (0 to finish): ");
                 if (medId == 0) break;
+                if (medId < 0)
+                {
+                    Console.WriteLine("Medicine ID must be positive.");
+                    continue;
+                }
 
                 var med = medicineService.GetMedicineById(medId);
                 if (med == null)
@@ -371,7 +534,6 @@ namespace MediCartApp.Main
                 throw new OrderNotFoundException($"Order with ID {orderId} was not found.");
 
             orderService.Checkout(order);
-            orderService.UpdateOrder(order);
             Console.WriteLine($"Order #{order.OrderID} checked out successfully! Status: {order.Status} | Total Paid: {order.TotalAmount:C}");
         }
 
@@ -445,7 +607,9 @@ namespace MediCartApp.Main
             while (true)
             {
                 Console.Write(prompt);
-                if (int.TryParse(Console.ReadLine(), out int val)) return val;
+                string? input = Console.ReadLine();
+                if (input == null) throw new EndOfStreamException("Console input ended.");
+                if (int.TryParse(input, out int val)) return val;
                 Console.WriteLine("Please enter a valid integer.");
             }
         }
@@ -455,7 +619,9 @@ namespace MediCartApp.Main
             while (true)
             {
                 Console.Write(prompt);
-                if (decimal.TryParse(Console.ReadLine(), out decimal val)) return val;
+                string? input = Console.ReadLine();
+                if (input == null) throw new EndOfStreamException("Console input ended.");
+                if (decimal.TryParse(input, out decimal val)) return val;
                 Console.WriteLine("Please enter a valid decimal amount.");
             }
         }
@@ -465,7 +631,9 @@ namespace MediCartApp.Main
             while (true)
             {
                 Console.Write(prompt);
-                if (DateOnly.TryParse(Console.ReadLine(), out DateOnly val)) return val;
+                string? input = Console.ReadLine();
+                if (input == null) throw new EndOfStreamException("Console input ended.");
+                if (DateOnly.TryParse(input, out DateOnly val)) return val;
                 Console.WriteLine("Please enter a valid date in yyyy-MM-dd format.");
             }
         }

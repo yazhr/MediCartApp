@@ -1,5 +1,6 @@
 ﻿using MediCartApp.Dao;
 using MediCartApp.Entity;
+using MediCartApp.Exceptions;
 using NUnit.Framework;
 using System;
 using System.Collections;
@@ -37,7 +38,8 @@ namespace MediCartApp.Tests
         public void OrderCheckout_UpdatesStatusToShipped()
         {
             var customer = new Customer(1, "Arun", "Kumar", "arun@example.com", "Chennai");
-            var order = new Order(101, customer);
+            var medicine = new OverTheCounterMedicine(1, "Vitamin C", 40m, DateOnly.FromDateTime(DateTime.Today.AddDays(10)), 1);
+            var order = new Order(101, customer, new List<Medicine> { medicine });
 
             order.Checkout();
 
@@ -74,6 +76,152 @@ namespace MediCartApp.Tests
 
             Assert.That(nearExpiry.Count, Is.EqualTo(1));
             Assert.That(nearExpiry[0].Name, Is.EqualTo("NearExpMed"));
+        }
+
+        [Test]
+        public void PrescriptionOrderWithoutApproval_IsHeldAndRejected()
+        {
+            var customer = new Customer(1, "Arun", "Kumar", "arun@example.com", "Chennai");
+            var medicine = new PrescriptionMedicine(2, "Amoxicillin", 85m, DateOnly.FromDateTime(DateTime.Today.AddDays(30)), 1);
+            var order = new Order(102, customer, new List<Medicine> { medicine });
+
+            Assert.Throws<PrescriptionRequiredException>(() => order.Checkout());
+            Assert.That(order.Status, Is.EqualTo("On Hold"));
+        }
+
+        [Test]
+        public void PrescriptionOrderWithApprovedCustomerPrescription_CanShip()
+        {
+            var customer = new Customer(1, "Arun", "Kumar", "arun@example.com", "Chennai");
+            var prescription = new Prescription(5, customer, "rx.pdf");
+            prescription.Approve(10);
+            var medicine = new PrescriptionMedicine(2, "Amoxicillin", 85m, DateOnly.FromDateTime(DateTime.Today.AddDays(30)), 1);
+            var order = new Order(103, customer, new List<Medicine> { medicine }, prescription);
+
+            Assert.DoesNotThrow(() => order.Checkout());
+            Assert.That(order.Status, Is.EqualTo("Shipped"));
+        }
+
+        [Test]
+        public void PrescriptionFromAnotherCustomer_CannotAuthorizeOrder()
+        {
+            var customer = new Customer(1, "Arun", "Kumar", "arun@example.com", "Chennai");
+            var otherCustomer = new Customer(2, "Priya", "Sharma", "priya@example.com", "Chennai");
+            var prescription = new Prescription(5, otherCustomer, "rx.pdf");
+            prescription.Approve(10);
+            var medicine = new PrescriptionMedicine(2, "Amoxicillin", 85m, DateOnly.FromDateTime(DateTime.Today.AddDays(30)), 1);
+            var order = new Order(104, customer, new List<Medicine> { medicine }, prescription);
+
+            Assert.Throws<PrescriptionRequiredException>(() => order.Checkout());
+            Assert.That(order.Status, Is.EqualTo("On Hold"));
+        }
+
+        [Test]
+        public void ExpiredMedicineCannotBeAddedToCart()
+        {
+            var medicine = new OverTheCounterMedicine(1, "Expired", 10m, DateOnly.FromDateTime(DateTime.Today.AddDays(-1)));
+            Assert.Throws<ExpiredMedicineException>(() => medicine.AddToCart());
+        }
+
+        [Test]
+        public void PrescriptionMedicineWithoutApprovalCannotBeAddedToCart()
+        {
+            var medicine = new PrescriptionMedicine(1, "Amoxicillin", 10m, DateOnly.FromDateTime(DateTime.Today.AddDays(10)));
+            Assert.Throws<PrescriptionRequiredException>(() => medicine.AddToCart());
+        }
+
+        [Test]
+        public void PrescriptionCannotBeVerifiedTwice()
+        {
+            var prescription = new Prescription(1, null, "rx.pdf");
+            prescription.Approve(12);
+            Assert.Throws<PrescriptionAlreadyVerifiedException>(() => prescription.Approve(12));
+        }
+
+        [Test]
+        public void RejectedPrescriptionCannotLaterBeApproved()
+        {
+            var prescription = new Prescription(1, null, "rx.pdf");
+            prescription.Reject(12);
+            Assert.Throws<PrescriptionAlreadyVerifiedException>(() => prescription.Approve(12));
+        }
+
+        [Test]
+        public void NegativeStockCannotBeCreated()
+        {
+            Assert.Throws<ArgumentException>(() => new Stock(1, 1, 1, -1));
+        }
+
+        [Test]
+        public void ReserveStockRejectsNonPositiveQuantity()
+        {
+            var warehouse = new Warehouse(1, "Central", "Chennai");
+            var medicine = new OverTheCounterMedicine(1, "Vitamin C", 10m, DateOnly.FromDateTime(DateTime.Today.AddDays(10)));
+            Assert.Throws<ArgumentOutOfRangeException>(() => warehouse.ReserveStock(medicine, 0));
+        }
+
+        [Test]
+        public void ReserveStockDoesNotAllowOverselling()
+        {
+            var warehouse = new Warehouse(1, "Central", "Chennai");
+            warehouse.Stock.Add(new Stock(1, 1, 1, 3));
+            var medicine = new OverTheCounterMedicine(1, "Vitamin C", 10m, DateOnly.FromDateTime(DateTime.Today.AddDays(10)));
+
+            Assert.Throws<InsufficientStockException>(() => warehouse.ReserveStock(medicine, 4));
+            Assert.That(warehouse.Stock[0].QuantityAvailable, Is.EqualTo(3));
+        }
+
+        [Test]
+        public void ReserveStockDeductsAvailableQuantity()
+        {
+            var warehouse = new Warehouse(1, "Central", "Chennai");
+            warehouse.Stock.Add(new Stock(1, 1, 1, 3));
+            var medicine = new OverTheCounterMedicine(1, "Vitamin C", 10m, DateOnly.FromDateTime(DateTime.Today.AddDays(10)));
+
+            warehouse.ReserveStock(medicine, 2);
+            Assert.That(warehouse.Stock[0].QuantityAvailable, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void ReleaseStockRejectsNegativeQuantity()
+        {
+            var warehouse = new Warehouse(1, "Central", "Chennai");
+            var medicine = new OverTheCounterMedicine(1, "Vitamin C", 10m, DateOnly.FromDateTime(DateTime.Today.AddDays(10)));
+            Assert.Throws<ArgumentOutOfRangeException>(() => warehouse.ReleaseStock(medicine, -1));
+        }
+
+        [Test]
+        public void EmptyReportInputsReturnEmptyCollections()
+        {
+            var reports = new ReportGenerator();
+            Assert.That(reports.GetMedicinesNearExpiry(null, 30), Is.Empty);
+            Assert.That(reports.GetLowStockMedicines(new List<Stock>(), 10), Is.Empty);
+            Assert.That(reports.GetPendingPrescriptions(new List<Prescription>()), Is.Empty);
+            Assert.That(reports.GetTopSellingMedicines(null, 5), Is.Empty);
+        }
+
+        [TestCase(0, 0, true)]
+        [TestCase(3, 3, true)]
+        [TestCase(4, 3, false)]
+        [TestCase(3, -1, false)]
+        public void NearExpiryBoundaryIsInclusiveAndRejectsNegativeThreshold(int expiryOffset, int threshold, bool expected)
+        {
+            var medicine = new OverTheCounterMedicine(1, "Test", 10m, DateOnly.FromDateTime(DateTime.Today.AddDays(expiryOffset)));
+            Assert.That(medicine.IsNearExpiry(threshold), Is.EqualTo(expected));
+        }
+
+        [Test]
+        public void ExtremeExpiryThresholdDoesNotOverflow()
+        {
+            var medicine = new OverTheCounterMedicine(1, "Test", 10m, DateOnly.FromDateTime(DateTime.Today.AddDays(1)));
+            Assert.That(medicine.IsNearExpiry(int.MaxValue), Is.True);
+        }
+
+        [Test]
+        public void EmptyOrderCannotCheckout()
+        {
+            var order = new Order(105, new Customer(1, "Arun", "Kumar", "arun@example.com", "Chennai"));
+            Assert.Throws<InvalidOperationException>(() => order.Checkout());
         }
     }
 }

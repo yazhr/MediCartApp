@@ -13,7 +13,7 @@ namespace MediCartApp.Dao
 
         public Medicine? GetMedicineById(int medicineId)
         {
-            const string sql = "SELECT MedicineID, Name, Price, ExpiryDate, WarehouseID FROM Medicine WHERE MedicineID = @Id";
+            const string sql = "SELECT MedicineID, Name, Price, ExpiryDate, WarehouseID, RequiresPrescription FROM Medicine WHERE MedicineID = @Id";
             using var cmd = _db.CreateCommand(sql);
             cmd.Parameters.AddWithValue("@Id", medicineId);
 
@@ -28,7 +28,7 @@ namespace MediCartApp.Dao
         public List<Medicine> GetAllMedicines()
         {
             var list = new List<Medicine>();
-            const string sql = "SELECT MedicineID, Name, Price, ExpiryDate, WarehouseID FROM Medicine";
+            const string sql = "SELECT MedicineID, Name, Price, ExpiryDate, WarehouseID, RequiresPrescription FROM Medicine";
             using var cmd = _db.CreateCommand(sql);
             using var reader = cmd.ExecuteReader();
 
@@ -41,10 +41,11 @@ namespace MediCartApp.Dao
 
         public bool AddMedicine(Medicine medicineData)
         {
-            const string sql = @"INSERT INTO Medicine (Name, Price, ExpiryDate, WarehouseID)
-                                 VALUES (@Name, @Price, @Expiry, @WhId)";
+            const string sql = @"INSERT INTO Medicine (Name, RequiresPrescription, Price, ExpiryDate, WarehouseID)
+                                 VALUES (@Name, @RequiresPrescription, @Price, @Expiry, @WhId)";
             using var cmd = _db.CreateCommand(sql);
             cmd.Parameters.AddWithValue("@Name", medicineData.Name);
+            cmd.Parameters.AddWithValue("@RequiresPrescription", medicineData.RequiresPrescription);
             cmd.Parameters.AddWithValue("@Price", medicineData.Price);
             cmd.Parameters.AddWithValue("@Expiry", medicineData.ExpiryDate.ToDateTime(TimeOnly.MinValue));
             cmd.Parameters.AddWithValue("@WhId", medicineData.WarehouseID);
@@ -55,11 +56,12 @@ namespace MediCartApp.Dao
         public bool UpdateMedicine(Medicine medicineData)
         {
             const string sql = @"UPDATE Medicine 
-                                 SET Name = @Name, Price = @Price, ExpiryDate = @Expiry, WarehouseID = @WhId
+                                 SET Name = @Name, RequiresPrescription = @RequiresPrescription, Price = @Price, ExpiryDate = @Expiry, WarehouseID = @WhId
                                  WHERE MedicineID = @Id";
             using var cmd = _db.CreateCommand(sql);
             cmd.Parameters.AddWithValue("@Id", medicineData.MedicineID);
             cmd.Parameters.AddWithValue("@Name", medicineData.Name);
+            cmd.Parameters.AddWithValue("@RequiresPrescription", medicineData.RequiresPrescription);
             cmd.Parameters.AddWithValue("@Price", medicineData.Price);
             cmd.Parameters.AddWithValue("@Expiry", medicineData.ExpiryDate.ToDateTime(TimeOnly.MinValue));
             cmd.Parameters.AddWithValue("@WhId", medicineData.WarehouseID);
@@ -80,12 +82,8 @@ namespace MediCartApp.Dao
             string name = reader.GetString(1);
             decimal price = reader.GetDecimal(2);
             DateOnly expiry = DateOnly.FromDateTime(reader.GetDateTime(3));
-            int whId = reader.GetInt32(4);
-
-            // Instantiate subclass based on antibiotic/Rx naming or warehouse convention
-            bool isRx = name.Contains("Amoxicillin", StringComparison.OrdinalIgnoreCase)
-                     || name.Contains("Azithromycin", StringComparison.OrdinalIgnoreCase)
-                     || name.Contains("Insulin", StringComparison.OrdinalIgnoreCase);
+            int whId = reader.IsDBNull(4) ? 0 : reader.GetInt32(4);
+            bool isRx = reader.GetBoolean(5);
 
             return isRx
                 ? new PrescriptionMedicine(id, name, price, expiry, whId)
