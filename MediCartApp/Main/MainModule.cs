@@ -17,12 +17,12 @@ namespace MediCartApp.Main
             Console.Title = "MediCart - Online Pharmacy System";
 
             var dbContext = new DatabaseContext();
-            ICustomerService customerService = new CustomerService(dbContext);
+            ICustomerService customerService = new CustomerService(new CustomerDao(dbContext));
             IMedicineService medicineService = new MedicineService(dbContext);
-            IWarehousService warehousService = new WarehousService(dbContext);
-            IStockService stockService = new StockService(dbContext);
-            IPrescriptionService prescriptionService = new PrescriptionService(dbContext);
-            IOrderService orderService = new OrderService(dbContext);
+            IWarehousService warehousService = new WarehousService(new WarehouseDao(dbContext));
+            IStockService stockService = new StockService(new StockDao(dbContext));
+            IPrescriptionService prescriptionService = new PrescriptionService(new PrescriptionDao(dbContext));
+            IOrderService orderService = new OrderService(new SqlOrderRepository(dbContext));
             var reportGenerator = new ReportGenerator();
             var concurrencyService = new ConcurrencyService();
 
