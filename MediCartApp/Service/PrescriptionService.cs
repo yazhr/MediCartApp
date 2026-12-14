@@ -2,8 +2,9 @@
 using Microsoft.Data.SqlClient;
 using MediCartApp.Entity;
 using MediCartApp.Exceptions;
+using MediCartApp.Dao;
 
-namespace MediCartApp.Dao
+namespace MediCartApp.Service
 {
     public class PrescriptionService : IPrescriptionService
     {
@@ -45,9 +46,10 @@ namespace MediCartApp.Dao
         {
             var list = new List<Prescription>();
             const string sql = @"SELECT p.PrescriptionID, p.DocumentPath, p.Status, p.VerifiedBy, p.VerifiedOn,
-                                        c.CustomerID, c.FirstName, c.LastName, c.Email, c.Address
-                                 FROM Prescription p
-                                 INNER JOIN Customer c ON p.CustomerID = c.CustomerID";
+                                                c.CustomerID, c.FirstName, c.LastName, c.Email, c.Address
+                                        FROM Prescription p
+                                        INNER JOIN Customer c ON p.CustomerID = c.CustomerID
+                                        ORDER BY p.PrescriptionID ASC";
             using var cmd = _db.CreateCommand(sql);
             using var reader = cmd.ExecuteReader();
 

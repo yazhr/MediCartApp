@@ -5,7 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using MediCartApp.Entity;
 
-namespace MediCartApp.Dao
+namespace MediCartApp.Service
 {
     // Demonstrates running independent I/O-bound pharmacy operations concurrently using C# Tasks
     public class ConcurrencyService

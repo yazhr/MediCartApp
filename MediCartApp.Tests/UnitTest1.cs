@@ -1,6 +1,7 @@
 ﻿using MediCartApp.Dao;
 using MediCartApp.Entity;
 using MediCartApp.Exceptions;
+using MediCartApp.Service;
 using NUnit.Framework;
 using System;
 using System.Collections;
@@ -222,6 +223,119 @@ namespace MediCartApp.Tests
         {
             var order = new Order(105, new Customer(1, "Arun", "Kumar", "arun@example.com", "Chennai"));
             Assert.Throws<InvalidOperationException>(() => order.Checkout());
+        }
+
+        [Test]
+        public void ExpiredMedicineExceptionIncludesMedicineNameAndDate()
+        {
+            var expiredDate = DateOnly.FromDateTime(DateTime.Today.AddDays(-1));
+            var medicine = new OverTheCounterMedicine(1, "Expired Test", 10m, expiredDate);
+
+            var exception = Assert.Throws<ExpiredMedicineException>(() => medicine.AddToCart());
+
+            Assert.That(exception!.Message, Does.Contain("Expired Test"));
+            Assert.That(exception.Message, Does.Contain(expiredDate.ToString()));
+        }
+
+        [Test]
+        public void ValidNonExpiredMedicineCanBeAddedToCart()
+        {
+            var medicine = new OverTheCounterMedicine(1, "Vitamin C", 10m, DateOnly.FromDateTime(DateTime.Today.AddDays(1)));
+            Assert.DoesNotThrow(() => medicine.AddToCart());
+        }
+
+        [Test]
+        public void InvalidMedicineDataExceptionIsRaisedForNegativePriceAndNullName()
+        {
+            var expiry = DateOnly.FromDateTime(DateTime.Today.AddDays(30));
+
+            Assert.Throws<InvalidMedicineDataException>(() => new OverTheCounterMedicine(1, "Test", -1m, expiry));
+            Assert.Throws<InvalidMedicineDataException>(() => new OverTheCounterMedicine(1, null!, 1m, expiry));
+        }
+
+        [Test]
+        public void ValidMedicineDataDoesNotRaiseInvalidMedicineDataException()
+        {
+            Assert.DoesNotThrow(() => new OverTheCounterMedicine(
+                1, "Valid medicine", 0m, DateOnly.FromDateTime(DateTime.Today.AddDays(30))));
+        }
+
+        [Test]
+        public void PendingPrescriptionCanBeApprovedOnce()
+        {
+            var prescription = new Prescription(1, null, "rx.pdf");
+
+            Assert.DoesNotThrow(() => prescription.Approve(12));
+            Assert.That(prescription.Status, Is.EqualTo("Approved"));
+        }
+
+        [Test]
+        public void WarehouseCapacityExceptionIsRaisedPastCapacityAndValidBoundaryPasses()
+        {
+            var exception = Assert.Throws<WarehouseCapacityException>(
+                () => Warehouse.EnsureCapacity(currentQuantity: 499, addedQuantity: 2, maxCapacity: 500));
+
+            Assert.That(exception!.Message, Is.EqualTo("Restocking 2 units exceeds warehouse capacity of 500."));
+            Assert.DoesNotThrow(() => Warehouse.EnsureCapacity(currentQuantity: 499, addedQuantity: 1, maxCapacity: 500));
+        }
+
+        [Test]
+        public void MissingOrderRaisesOrderNotFoundExceptionWithCorrectMessage()
+        {
+            var exception = Assert.Throws<OrderNotFoundException>(() => OrderService.RequireOrder(null, 404));
+
+            Assert.That(exception!.Message, Is.EqualTo("Order with ID 404 was not found."));
+        }
+
+        [Test]
+        public void ExistingOrderIsReturnedWithoutOrderNotFoundException()
+        {
+            var order = new Order(12, new Customer(1, "Arun", "Kumar", "arun@example.com", "Chennai"));
+            Assert.That(OrderService.RequireOrder(order, 12), Is.SameAs(order));
+        }
+
+        [Test]
+        public void AddOrderSavesOnceThroughRepositoryWithoutDatabase()
+        {
+            var repository = new RecordingOrderRepository();
+            var service = new OrderService(new DatabaseContext(), repository);
+            var customer = new Customer(1, "Arun", "Kumar", "arun@example.com", "Chennai");
+            var medicine = new OverTheCounterMedicine(1, "Vitamin C", 10m, DateOnly.FromDateTime(DateTime.Today.AddDays(30)), 1);
+            var order = new Order(0, customer, new List<Medicine> { medicine });
+
+            bool saved = service.AddOrder(order);
+
+            Assert.That(saved, Is.True);
+            Assert.That(repository.SaveCount, Is.EqualTo(1));
+            Assert.That(order.OrderID, Is.EqualTo(200));
+        }
+
+        [Test]
+        public void PendingPrescriptionsAreReturnedInAscendingUploadIdOrder()
+        {
+            var reports = new ReportGenerator();
+            var prescriptions = new List<Prescription>
+            {
+                new Prescription(3, null, "later.pdf", "Pending"),
+                new Prescription(1, null, "earlier.pdf", "Pending"),
+                new Prescription(2, null, "approved.pdf", "Approved")
+            };
+
+            var result = reports.GetPendingPrescriptions(prescriptions);
+
+            Assert.That(result.ConvertAll(p => p.PrescriptionID), Is.EqualTo(new[] { 1, 3 }));
+        }
+
+        private sealed class RecordingOrderRepository : IOrderRepository
+        {
+            public int SaveCount { get; private set; }
+
+            public bool SaveOrder(Order orderData)
+            {
+                SaveCount++;
+                orderData.OrderID = 200;
+                return true;
+            }
         }
     }
 }

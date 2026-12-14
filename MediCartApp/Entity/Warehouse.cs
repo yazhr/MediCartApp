@@ -26,6 +26,15 @@ namespace MediCartApp.Entity
         }
 
         // Domain method: deducts stock for an order if enough units exist; throws exception otherwise
+        public static void EnsureCapacity(long currentQuantity, int addedQuantity, int maxCapacity)
+        {
+            if (currentQuantity < 0 || addedQuantity <= 0 || maxCapacity <= 0)
+                throw new ArgumentOutOfRangeException(nameof(addedQuantity), "Current quantity cannot be negative, and added quantity and capacity must be positive.");
+
+            if (currentQuantity + addedQuantity > maxCapacity)
+                throw new WarehouseCapacityException($"Restocking {addedQuantity} units exceeds warehouse capacity of {maxCapacity}.");
+        }
+
         public void ReserveStock(Medicine m, int qty)
         {
             ArgumentNullException.ThrowIfNull(m);

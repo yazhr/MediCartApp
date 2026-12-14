@@ -2,8 +2,9 @@
 using System.Collections.Generic;
 using Microsoft.Data.SqlClient;
 using MediCartApp.Entity;
+using MediCartApp.Dao;
 
-namespace MediCartApp.Dao
+namespace MediCartApp.Service
 {
     public class CustomerService : ICustomerService
     {
@@ -34,7 +35,7 @@ namespace MediCartApp.Dao
         public List<Customer> GetAllCustomers()
         {
             var list = new List<Customer>();
-            const string sql = "SELECT CustomerID, FirstName, LastName, Email, Address FROM Customer";
+            const string sql = "SELECT CustomerID, FirstName, LastName, Email, Address FROM Customer ORDER BY CustomerID ASC";
             using var cmd = _db.CreateCommand(sql);
             using var reader = cmd.ExecuteReader();
 

@@ -5,14 +5,25 @@ using System.Linq;
 using Microsoft.Data.SqlClient;
 using MediCartApp.Entity;
 using MediCartApp.Exceptions;
+using MediCartApp.Dao;
 
-namespace MediCartApp.Dao
+namespace MediCartApp.Service
 {
     public class OrderService : IOrderService
     {
         private readonly DatabaseContext _db;
+        private readonly IOrderRepository _orderRepository;
 
-        public OrderService(DatabaseContext db) => _db = db;
+        public OrderService(DatabaseContext db, IOrderRepository? orderRepository = null)
+        {
+            _db = db;
+            _orderRepository = orderRepository ?? new SqlOrderRepository(db);
+        }
+
+        public static Order RequireOrder(Order? order, int orderId)
+        {
+            return order ?? throw new OrderNotFoundException($"Order with ID {orderId} was not found.");
+        }
 
         public Order? GetOrderById(int orderId)
         {
@@ -55,7 +66,8 @@ namespace MediCartApp.Dao
             const string sql = @"SELECT o.OrderID, o.OrderDate, o.TotalAmount, o.Status, o.PrescriptionID,
                                         c.CustomerID, c.FirstName, c.LastName, c.Email, c.Address
                                  FROM [Order] o
-                                 INNER JOIN Customer c ON o.CustomerID = c.CustomerID";
+                                 INNER JOIN Customer c ON o.CustomerID = c.CustomerID
+                                 ORDER BY o.OrderID";
             var prescriptionIds = new List<int?>();
             using (var cmd = _db.CreateCommand(sql))
             using (var reader = cmd.ExecuteReader())
@@ -95,45 +107,7 @@ namespace MediCartApp.Dao
             if (orderData.Prescription != null && orderData.Prescription.Customer?.CustomerID != orderData.Customer.CustomerID)
                 throw new ArgumentException("The attached prescription must belong to the order customer.", nameof(orderData));
 
-            using var transaction = _db.BeginTransaction();
-            try
-            {
-                const string sql = @"INSERT INTO [Order] (CustomerID, OrderDate, PrescriptionID, Status, TotalAmount)
-                                     OUTPUT INSERTED.OrderID
-                                     VALUES (@CustId, @Date, @PrescriptionId, @Status, @Total)";
-                using (var cmd = _db.CreateCommand(sql, transaction))
-                {
-                    cmd.Parameters.AddWithValue("@CustId", orderData.Customer.CustomerID);
-                    cmd.Parameters.AddWithValue("@Date", orderData.OrderDate);
-                    cmd.Parameters.AddWithValue("@PrescriptionId", (object?)orderData.Prescription?.PrescriptionID ?? DBNull.Value);
-                    cmd.Parameters.AddWithValue("@Status", orderData.Status);
-                    cmd.Parameters.AddWithValue("@Total", orderData.TotalAmount);
-                    object? result = cmd.ExecuteScalar();
-                    if (result == null || result == DBNull.Value)
-                    {
-                        transaction.Rollback();
-                        return false;
-                    }
-                    orderData.OrderID = Convert.ToInt32(result);
-                }
-
-                const string itemSql = "INSERT INTO OrderItem (OrderID, MedicineID, Quantity) VALUES (@OrderId, @MedicineId, 1)";
-                foreach (Medicine medicine in orderData.Items)
-                {
-                    using var itemCmd = _db.CreateCommand(itemSql, transaction);
-                    itemCmd.Parameters.AddWithValue("@OrderId", orderData.OrderID);
-                    itemCmd.Parameters.AddWithValue("@MedicineId", medicine.MedicineID);
-                    itemCmd.ExecuteNonQuery();
-                }
-
-                transaction.Commit();
-                return true;
-            }
-            catch
-            {
-                transaction.Rollback();
-                throw;
-            }
+            return _orderRepository.SaveOrder(orderData);
         }
 
         public bool UpdateOrder(Order orderData)
@@ -145,12 +119,11 @@ namespace MediCartApp.Dao
                 throw new ArgumentException("Order status is required and total amount cannot be negative.", nameof(orderData));
             if (orderData.Prescription != null && orderData.Prescription.Customer?.CustomerID != orderData.Customer?.CustomerID)
                 throw new ArgumentException("The attached prescription must belong to the order customer.", nameof(orderData));
-            if (string.Equals(orderData.Status, "Shipped", StringComparison.OrdinalIgnoreCase))
-                orderData.Checkout();
 
             const string sql = @"UPDATE [Order]
                                  SET TotalAmount = @Total, Status = @Status, PrescriptionID = @PrescriptionId
-                                 WHERE OrderID = @Id";
+                                 WHERE OrderID = @Id
+                                   AND (@Status <> N'Shipped' OR Status = N'Shipped')";
             using var cmd = _db.CreateCommand(sql);
             cmd.Parameters.AddWithValue("@Id", orderData.OrderID);
             cmd.Parameters.AddWithValue("@Total", orderData.TotalAmount);
@@ -285,10 +258,11 @@ namespace MediCartApp.Dao
                 order.Prescription = new PrescriptionService(_db).GetPrescriptionById(prescriptionId.Value);
 
             const string sql = @"SELECT m.MedicineID, m.Name, m.Price, m.ExpiryDate, m.WarehouseID,
-                                        m.RequiresPrescription, oi.Quantity
-                                 FROM OrderItem oi
-                                 INNER JOIN Medicine m ON m.MedicineID = oi.MedicineID
-                                 WHERE oi.OrderID = @OrderId";
+                                                m.RequiresPrescription, oi.Quantity
+                                        FROM OrderItem oi
+                                        INNER JOIN Medicine m ON m.MedicineID = oi.MedicineID
+                                        WHERE oi.OrderID = @OrderId
+                                        ORDER BY m.MedicineID ASC";
             using var cmd = _db.CreateCommand(sql);
             cmd.Parameters.AddWithValue("@OrderId", order.OrderID);
             using var reader = cmd.ExecuteReader();

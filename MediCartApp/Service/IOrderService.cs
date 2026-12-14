@@ -1,7 +1,7 @@
 ﻿using System.Collections.Generic;
 using MediCartApp.Entity;
 
-namespace MediCartApp.Dao
+namespace MediCartApp.Service
 {
     // Service contract for Order CRUD, cart item validation, and checkout workflow
     public interface IOrderService

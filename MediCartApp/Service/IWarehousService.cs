@@ -1,7 +1,7 @@
 ﻿using System.Collections.Generic;
 using MediCartApp.Entity;
 
-namespace MediCartApp.Dao
+namespace MediCartApp.Service
 {
     // Named 'IWarehousService' to match the 'Warehous' table and Section 4.2 specification
     public interface IWarehousService

@@ -4,8 +4,9 @@ using System.Data;
 using Microsoft.Data.SqlClient;
 using MediCartApp.Entity;
 using MediCartApp.Exceptions;
+using MediCartApp.Dao;
 
-namespace MediCartApp.Dao
+namespace MediCartApp.Service
 {
     public class WarehousService : IWarehousService
     {
@@ -30,7 +31,7 @@ namespace MediCartApp.Dao
         public List<Warehouse> GetAllWarehouses()
         {
             var list = new List<Warehouse>();
-            const string sql = "SELECT WarehouseID, WarehouseName, City FROM Warehous";
+            const string sql = "SELECT WarehouseID, WarehouseName, City FROM Warehous ORDER BY WarehouseID ASC";
             using var cmd = _db.CreateCommand(sql);
             using var reader = cmd.ExecuteReader();
             while (reader.Read())
@@ -176,8 +177,7 @@ namespace MediCartApp.Dao
                     currentTotal = Convert.ToInt64(checkCmd.ExecuteScalar());
                 }
 
-                if (currentTotal + quantity > maxCapacity)
-                    throw new WarehouseCapacityException($"Restocking {quantity} units exceeds warehouse capacity of {maxCapacity}.");
+                Warehouse.EnsureCapacity(currentTotal, quantity, maxCapacity);
 
                 const string updateSql = @"UPDATE Stock SET QuantityAvailable = QuantityAvailable + @Qty
                                            WHERE StockID = (SELECT TOP (1) StockID FROM Stock WITH (UPDLOCK, HOLDLOCK)

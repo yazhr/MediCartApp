@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using MediCartApp.Entity;
 
-namespace MediCartApp.Dao
+namespace MediCartApp.Service
 {
     // Generates analytics reports from already-loaded collections using LINQ.
     // Every method safely handles null or empty input lists without throwing exceptions.

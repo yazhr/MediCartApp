@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using MediCartApp.Dao;
 using MediCartApp.Entity;
+using MediCartApp.Service;
 using MediCartApp.Exceptions;
 using MediCartApp.Util;
 
@@ -529,10 +530,7 @@ namespace MediCartApp.Main
         {
             Console.WriteLine("\n--- Checkout Order ---");
             int orderId = ReadInt("Enter Order ID to checkout: ");
-            var order = orderService.GetOrderById(orderId);
-            if (order == null)
-                throw new OrderNotFoundException($"Order with ID {orderId} was not found.");
-
+            var order = OrderService.RequireOrder(orderService.GetOrderById(orderId), orderId);
             orderService.Checkout(order);
             Console.WriteLine($"Order #{order.OrderID} checked out successfully! Status: {order.Status} | Total Paid: {order.TotalAmount:C}");
         }

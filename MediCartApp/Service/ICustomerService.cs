@@ -1,7 +1,7 @@
 ﻿using System.Collections.Generic;
 using MediCartApp.Entity;
 
-namespace MediCartApp.Dao
+namespace MediCartApp.Service
 {
     // Service contract for Customer CRUD operations and prescription uploads
     public interface ICustomerService

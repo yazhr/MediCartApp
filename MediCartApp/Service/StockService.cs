@@ -2,8 +2,9 @@
 using System.Collections.Generic;
 using Microsoft.Data.SqlClient;
 using MediCartApp.Entity;
+using MediCartApp.Dao;
 
-namespace MediCartApp.Dao
+namespace MediCartApp.Service
 {
     public class StockService : IStockService
     {
@@ -25,7 +26,7 @@ namespace MediCartApp.Dao
         public List<Stock> GetAllStocks()
         {
             var list = new List<Stock>();
-            const string sql = "SELECT StockID, MedicineID, WarehouseID, QuantityAvailable FROM Stock";
+            const string sql = "SELECT StockID, MedicineID, WarehouseID, QuantityAvailable FROM Stock ORDER BY StockID ASC";
             using var cmd = _db.CreateCommand(sql);
             using var reader = cmd.ExecuteReader();
             while (reader.Read())
